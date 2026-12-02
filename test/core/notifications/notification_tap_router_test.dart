@@ -213,7 +213,9 @@ void main() {
     tester,
   ) async {
     await mount(tester);
-    taps.enqueue(NotificationPayload(type: NotificationType.profile, rawMap: const {}));
+    taps.enqueue(
+      NotificationPayload(type: NotificationType.profile, rawMap: const {}),
+    );
     await tester.pumpAndSettle();
     expect(router.state.uri.path, Routes.myProfile.path);
     expect(router.canPop(), isFalse);
@@ -300,5 +302,80 @@ void main() {
     await tester.pumpAndSettle();
     expect(taps.pending, isNull);
     expect(destinationAttempts, 1);
+  });
+  for (final entry in <Map<String, dynamic>, String>{
+    {'type': 'profile'}: Routes.myProfile.path,
+    {'type': 'chat'}: Routes.messages.path,
+    {'type': 'booking'}: Routes.shoots.path,
+    {'type': 'booking', 'booking_id': 'invalid'}: Routes.shoots.path,
+    {'type': 'meeting'}: Routes.meetings.path,
+    {'type': 'meeting', 'booking_id': 'invalid'}: Routes.meetings.path,
+    {'type': 'files'}: Routes.files.path,
+    {'type': 'unknown'}: Routes.notificationList.path,
+    {'type': 'deeplink', 'route': 'https://example.com'}:
+        Routes.notificationList.path,
+  }.entries) {
+    testWidgets('safe destination for ${entry.key}', (tester) async {
+      await mount(tester);
+      taps.enqueue(NotificationPayload.fromMap(entry.key));
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, entry.value);
+      expect(find.textContaining(entry.value), findsOneWidget);
+      expect(taps.pending, isNull);
+    });
+  }
+
+  testWidgets('meeting without meeting ID opens its booking', (tester) async {
+    await mount(tester);
+    taps.enqueue(
+      NotificationPayload.fromMap({'type': 'meeting', 'booking_id': '123'}),
+    );
+    await tester.pumpAndSettle();
+    expect(router.state.uri.path, Routes.upcomingShootDetails.path);
+    expect((router.state.extra as Map)['projectId'], 123);
+    expect(taps.pending, isNull);
+  });
+
+  testWidgets('different conversation replaces target identity', (
+    tester,
+  ) async {
+    await mount(tester);
+    taps.enqueue(chat);
+    await tester.pumpAndSettle();
+    taps.enqueue(
+      NotificationPayload.fromMap({'type': 'chat', 'chat_id': 'room-99'}),
+    );
+    await tester.pumpAndSettle();
+    expect(router.state.uri.queryParameters['conversationId'], 'room-99');
+    expect((router.state.extra as Map)['conversationId'], 'room-99');
+    expect(destinationAttempts, 2);
+  });
+
+  testWidgets('latest tap wins while readiness is blocked', (tester) async {
+    online = false;
+    await mount(tester);
+    taps.enqueue(chat);
+    taps.enqueue(booking);
+    await tester.pumpAndSettle();
+    online = true;
+    taps.retry();
+    await tester.pumpAndSettle();
+    expect(router.state.uri.path, Routes.upcomingShootDetails.path);
+    expect(destinationAttempts, 1);
+    expect(taps.pending, isNull);
+  });
+
+  testWidgets('detach retains pending tap until router reattaches', (
+    tester,
+  ) async {
+    await mount(tester);
+    taps.detach();
+    taps.enqueue(chat);
+    await tester.pumpAndSettle();
+    expect(router.state.uri.path, Routes.home.path);
+    taps.attach(router, canNavigate: () => true);
+    await tester.pumpAndSettle();
+    expect(router.state.uri.queryParameters['conversationId'], 'room-42');
+    expect(taps.pending, isNull);
   });
 }

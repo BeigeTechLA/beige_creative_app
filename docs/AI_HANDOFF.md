@@ -300,3 +300,19 @@ server socket. Existing unrelated work and beigeapp source were preserved.
 focused deletion widget/repository, session expiry and router tests pass 59/59.
 This supersedes the earlier sandbox-blocked test result. Native visual/live API
 checks and remaining Figma layout/copy differences are still pending.
+
+## Notification regression tests — 2026-11-30
+
+Canonical checklist: `docs/NOTIFICATION_ANDROID_TEST_CASES.md`. Notification
+payload, service callback and router tests now run under
+`flutter test test/core/notifications`; Android entry point is
+`integration_test/notification_routing_test.dart` with the dev flavor/JBR 21.
+The service's `forTesting` constructor supplies Firebase/local-notification
+mocks and event streams, skipping only native background-handler registration.
+Production initialization retains its native registration and streams.
+Device-harness success must not be reported as live FCM/process-death success;
+real tray-delivery cases require an authenticated dev app and authorized sender.
+
+Profile push classification now precedes file matching: `profile` contains
+`file`, and the former ordering incorrectly opened Files. Regression tests cover
+plain profile and profile/account update events.

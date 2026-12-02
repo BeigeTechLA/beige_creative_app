@@ -133,11 +133,31 @@ Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 }
 
 class PushNotificationService {
-  PushNotificationService._();
+  PushNotificationService._()
+    : _fcm = FirebaseMessaging.instance,
+      _localNotifications = FlutterLocalNotificationsPlugin(),
+      _foregroundMessages = FirebaseMessaging.onMessage,
+      _openedMessages = FirebaseMessaging.onMessageOpenedApp,
+      _registerBackgroundHandler = true;
+
+  @visibleForTesting
+  PushNotificationService.forTesting({
+    required FirebaseMessaging messaging,
+    required FlutterLocalNotificationsPlugin localNotifications,
+    Stream<RemoteMessage> foregroundMessages = const Stream.empty(),
+    Stream<RemoteMessage> openedMessages = const Stream.empty(),
+  }) : _fcm = messaging,
+       _localNotifications = localNotifications,
+       _foregroundMessages = foregroundMessages,
+       _openedMessages = openedMessages,
+       _registerBackgroundHandler = false;
   static final PushNotificationService instance = PushNotificationService._();
 
-  final FirebaseMessaging _fcm = FirebaseMessaging.instance;
-  final FlutterLocalNotificationsPlugin _localNotifications = FlutterLocalNotificationsPlugin();
+  final FirebaseMessaging _fcm;
+  final FlutterLocalNotificationsPlugin _localNotifications;
+  final Stream<RemoteMessage> _foregroundMessages;
+  final Stream<RemoteMessage> _openedMessages;
+  final bool _registerBackgroundHandler;
 
   // ── Dedicated Android Notification Channels ──────────────────────────────
   static const AndroidNotificationChannel _chatChannel = AndroidNotificationChannel(
@@ -218,7 +238,9 @@ class PushNotificationService {
     _isInitialized = true;
 
     // Set background message handler
-    FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
+    if (_registerBackgroundHandler) {
+      FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
+    }
 
     // Setup multi-channel local notifications for Android & iOS
     await _setupLocalNotifications();
@@ -271,7 +293,7 @@ class PushNotificationService {
     await _drainPersistedTap();
 
     // Handle background notification taps when app is resumed
-    FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
+    _openedMessages.listen((RemoteMessage message) {
       if (kDebugMode) {
         print('[PushNotificationService] Notification opened from background: ${message.data}');
       }
@@ -280,7 +302,7 @@ class PushNotificationService {
     });
 
     // Handle foreground notifications
-    FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+    _foregroundMessages.listen((RemoteMessage message) {
       if (kDebugMode) {
         print('[PushNotificationService] Foreground notification received: ${message.notification?.title}');
       }

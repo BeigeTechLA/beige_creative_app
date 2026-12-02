@@ -80,10 +80,10 @@ class NotificationPayload {
       type = NotificationType.chat;
     } else if (typeString.contains('meeting')) {
       type = NotificationType.meeting;
-    } else if (typeString.contains('file') || typeString.contains('revision') || typeString.contains('version')) {
-      type = NotificationType.files;
     } else if (typeString.contains('profile') || typeString.contains('account')) {
       type = NotificationType.profile;
+    } else if (typeString.contains('file') || typeString.contains('revision') || typeString.contains('version')) {
+      type = NotificationType.files;
     } else if (typeString == 'deeplink' || typeString == 'route') {
       type = NotificationType.deeplink;
     }
