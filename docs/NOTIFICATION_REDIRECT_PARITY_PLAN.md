@@ -67,3 +67,26 @@ Full router parity with biegeapp: extract a CP `NotificationTapRouter` mirroring
 ## Notes
 
 - Sibling app `biegeapp` restores its own (previously deleted) `NotificationTapRouter` — see `docs/NOTIFICATION_REDIRECT_FIX_PLAN.md` there. Both routers are behaviorally identical (same control logic; only `_destination` differs for app-specific routes/args).
+
+## Android test expansion — 2026-11-30
+
+See [Android notification test cases](NOTIFICATION_ANDROID_TEST_CASES.md) for the
+unit/widget/native-harness results and full foreground/background/terminated
+manual matrix. Router coverage expands from 12 to 25 cases. Service callbacks
+now have an injectable test constructor, retaining production Firebase streams
+and background-handler registration. Native FCM delivery QA remains open;
+passing a callback harness does not close that item.
+
+A regression discovered during log review is fixed: profile/account event
+classification precedes file substring matching, so `type=profile` opens Profile.
+
+## Android live fix — 2026-12-02
+
+Device logcat showed the remaining real-world cause: backend pushes carry
+`click_action=FLUTTER_NOTIFICATION_CLICK`, and the manifest lacked a matching
+intent-filter, so background/terminated tray taps failed with
+`START_INTENT_NOT_RESOLVED` (`result code=-91`) before reaching Flutter. Added
+the intent-filter to `MainActivity`. Verified on emulator with live backend
+pushes: foreground, background and terminated chat taps all reach
+`destination_reached`. Still open: backend `default_channel` channel id
+mismatch; iOS device QA.

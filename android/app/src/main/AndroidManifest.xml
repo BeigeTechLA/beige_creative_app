@@ -39,6 +39,14 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- Backend FCM payloads set click_action=FLUTTER_NOTIFICATION_CLICK.
+                 Without this filter Android cannot resolve the tap intent
+                 (START_INTENT_NOT_RESOLVED) and background/terminated taps
+                 are silently dropped. -->
+            <intent-filter>
+                <action android:name="FLUTTER_NOTIFICATION_CLICK"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
         </activity>
 
         <meta-data

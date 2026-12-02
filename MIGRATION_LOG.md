@@ -1,5 +1,22 @@
 # Migration Log — Beige Creative App (Crew)
 
+### 2026-12-02: Android background/terminated push taps — FLUTTER_NOTIFICATION_CLICK intent-filter
+
+- Root cause (verified on device logcat, emulator-5554, dev flavor): backend FCM payloads set `click_action=FLUTTER_NOTIFICATION_CLICK`. `AndroidManifest.xml` had no matching intent-filter, so tray taps failed with `START ... act=FLUTTER_NOTIFICATION_CLICK ... result code=-91` (START_INTENT_NOT_RESOLVED). The app never opened; Dart never saw the tap. Foreground worked because those banners are local notifications.
+- Fix: added `<intent-filter><action FLUTTER_NOTIFICATION_CLICK/><category DEFAULT/></intent-filter>` to `MainActivity`. No Dart change.
+- Live verification (real backend push, chat type): background tap → opened chat. Terminated (fresh install, process killed, push woke receiver) → `START ... result code=0` → `getInitialMessage` captured → `queued → waiting_for_router` (splash) `→ dispatching → destination_reached`. Foreground tap also re-verified.
+- Open: backend sends Android channel `default_channel`, which the app never creates (falls back to manifest default `beige_general_channel`). iOS not re-verified.
+
+### 2026-11-30: Notification unit/widget tests and Android integration coverage
+
+- Added `notification_payload_test.dart`, `push_notification_service_test.dart` and `integration_test/notification_routing_test.dart`; expanded tap-router tests from 12 to 25. Coverage includes foreground display/tap, background-open, terminated FCM/local capture, persisted taps, malformed data, readiness gates, fallback routes, identity and duplicate navigation.
+- Added a `@visibleForTesting` service constructor for Firebase/local plugin and stream injection; production singleton keeps real streams and native background registration. Five widget journeys connect service callbacks through the actual parser/tap-router/GoRouter to visible destination harnesses.
+- Fixed a discovered redirect bug: `profile` contains `file`, so event classification previously opened Files. Profile/account matching now precedes file matching, with parser/service/router regression assertions.
+- Verification: `flutter test --no-pub test/core/notifications` **80/80 passed**; Android API 34 `emulator-5554`, dev flavor/JBR 21, `integration_test/notification_routing_test.dart` **49/49 passed**; scoped `flutter analyze --no-pub` clean; `git diff --check` passed. Full unrelated test suite not rerun. Logs in `/tmp/cp-notification-{tests,android-final,analysis}.log`.
+- Intermediate Android harness setup-hook interference was resolved by grouping suites; initial router-only run passed but emitted a base-package uninstall warning. Final run passed without that cleanup warning. Existing Gradle/Kotlin migration warnings remain outside scope.
+- Added `docs/NOTIFICATION_ANDROID_TEST_CASES.md` with 14 destination fixtures across three app states/two payload forms and 24 native QA scenarios. Updated phase 6.14, parity plan and AI handoff; current Phase 6 context supersedes the stale Phase 4 entrypoint default.
+- Remaining: actual FCM transport, OS tray taps, native background-isolate/process-death behavior and authenticated feature-screen rendering require a live authorized sender and normal dev app. Native harness success is not live push-delivery certification; these checklist cases remain Not run.
+
 ### 2026-11-23: Push-tap redirection parity router (terminated-state fix)
 
 - Fixes dev-reported bug: app killed + notification sits in tray a while + tapped → redirect failed. Root cause: "time in tray" = process reclaimed → cold-start path. Old path dropped **data-only** terminated taps (no `getNotificationAppLaunchDetails()`; bg-handler local-notif plugin had no tap callback) and drained notification-type taps via a single-shot `AppShell.initState` postFrame with no readiness gate/retry.
