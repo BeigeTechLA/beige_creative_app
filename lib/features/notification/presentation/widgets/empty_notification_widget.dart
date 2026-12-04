@@ -17,7 +17,6 @@ class EmptyNotificationWidget extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
 
-
           mainAxisSize: MainAxisSize.min,
           children: [
             Center(
@@ -38,7 +37,7 @@ class EmptyNotificationWidget extends StatelessWidget {
             ),
             AppSpacing.verticalSm,
             Text(
-              'Start your shoot by creating a booking. Your latest updates and activity notifications will appear here.',
+              'Your latest updates and activity notifications will appear here.',
               textAlign: TextAlign.center,
               style: AppTextStyles.body14.copyWith(
                 color: AppColors.white60,

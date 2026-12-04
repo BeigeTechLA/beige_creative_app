@@ -31,11 +31,23 @@ class NotificationScreen extends ConsumerStatefulWidget {
 }
 
 class _NotificationScreenState extends ConsumerState<NotificationScreen> {
-
   final TextEditingController _searchController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   final GlobalKey _todaySectionKey = GlobalKey();
   final GlobalKey _yesterdaySectionKey = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_loadMoreWhenNearEnd);
+  }
+
+  void _loadMoreWhenNearEnd() {
+    if (_scrollController.hasClients &&
+        _scrollController.position.extentAfter < 400) {
+      ref.read(notificationListProvider.notifier).loadMore();
+    }
+  }
 
   @override
   void dispose() {
@@ -59,9 +71,8 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
     );
   }
 
-  void _handleNotificationAction(NotificationItem item) {
+  Future<void> _handleNotificationAction(NotificationItem item) async {
     final data = <String, dynamic>{
-      'id': item.id,
       'title': item.title,
       'message': item.message,
       if (item.type != null) 'type': item.type,
@@ -80,8 +91,17 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
     final counts = countsAsync.value ?? const NotificationCounts();
     final filtered = state.filteredNotifications;
 
-    final todayItems = filtered.where((item) => _isToday(item.createdAt)).toList();
-    final olderItems = filtered.where((item) => !_isToday(item.createdAt)).toList();
+    final todayItems = filtered
+        .where((item) => _isToday(item.createdAt))
+        .toList();
+    final now = DateTime.now();
+    final yesterday = DateTime(now.year, now.month, now.day - 1);
+    final yesterdayItems = filtered.where((item) {
+      final date = item.createdAt;
+      return date.year == yesterday.year &&
+          date.month == yesterday.month &&
+          date.day == yesterday.day;
+    }).toList();
 
     return AppScaffold(
       body: SafeArea(
@@ -123,7 +143,9 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
                   physics: const AlwaysScrollableScrollPhysics(
                     parent: BouncingScrollPhysics(),
                   ),
-                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.base),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.base,
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -147,7 +169,8 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
                                 counts: counts,
                                 selectedCategory: state.selectedCategory,
                                 onApply: notifier.applyCategoryFilter,
-                                onClearAll: () => notifier.applyCategoryFilter('All'),
+                                onClearAll: () =>
+                                    notifier.applyCategoryFilter('All'),
                               );
                             },
                             icon: SvgPicture.asset(
@@ -182,7 +205,9 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
                             color: AppColors.white.withValues(alpha: 0.08),
                           ),
                         ),
-                        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.mld),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.mld,
+                        ),
                         child: Row(
                           children: [
                             SvgPicture.asset(
@@ -233,24 +258,53 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
                       // Segmented Tab Selector (Unread / Read)
                       AppSegmentedControl(
                         items: const ['Unread', 'Read'],
-                        selectedIndex: state.selectedTab == NotificationTab.unread ? 0 : 1,
+                        selectedIndex:
+                            state.selectedTab == NotificationTab.unread ? 0 : 1,
                         onValueChanged: (index) {
                           notifier.selectTab(
-                            index == 0 ? NotificationTab.unread : NotificationTab.Read,
+                            index == 0
+                                ? NotificationTab.unread
+                                : NotificationTab.Read,
                           );
                         },
                       ),
                       AppSpacing.verticalBase,
 
                       // Notification Sections or Empty State ('No data')
-                      if (state.isLoading && state.notifications.isEmpty)
+                      if (state.isLoading)
                         const Padding(
-                          padding: EdgeInsets.symmetric(vertical: AppSpacing.massive),
+                          padding: EdgeInsets.symmetric(
+                            vertical: AppSpacing.massive,
+                          ),
                           child: AppScreenLoader(),
+                        )
+                      else if (state.errorMessage != null &&
+                          state.notifications.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: AppSpacing.massive,
+                          ),
+                          child: Column(
+                            children: [
+                              Text(
+                                state.errorMessage!,
+                                textAlign: TextAlign.center,
+                                style: AppTextStyles.body14.copyWith(
+                                  color: AppColors.white,
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: notifier.fetchNotifications,
+                                child: const Text('Retry'),
+                              ),
+                            ],
+                          ),
                         )
                       else if (filtered.isEmpty)
                         const Padding(
-                          padding: EdgeInsets.symmetric(vertical: AppSpacing.massive),
+                          padding: EdgeInsets.symmetric(
+                            vertical: AppSpacing.massive,
+                          ),
                           child: EmptyNotificationWidget(),
                         )
                       else ...[
@@ -270,22 +324,35 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
                           AppSpacing.verticalXxl,
                         ],
 
-                        // Yesterday / Older Section
-                        if (olderItems.isNotEmpty) ...[
+                        if (yesterdayItems.isNotEmpty) ...[
                           _SectionHeader(
                             key: _yesterdaySectionKey,
                             title: 'Yesterday',
-                            count: olderItems.length,
-                            onViewAll: () => _navigateToSection('Yesterday', false),
+                            count: yesterdayItems.length,
+                            onViewAll: () =>
+                                _navigateToSection('Yesterday', false),
                           ),
                           AppSpacing.verticalBase,
                           NotificationStackedCards(
-                            items: olderItems,
+                            items: yesterdayItems,
                             onActionTap: _handleNotificationAction,
                           ),
                           AppSpacing.verticalXxl,
                         ],
                       ],
+                      if (state.isLoadingMore)
+                        const Padding(
+                          padding: EdgeInsets.all(AppSpacing.base),
+                          child: Center(child: CircularProgressIndicator()),
+                        ),
+                      if (state.errorMessage != null &&
+                          state.notifications.isNotEmpty)
+                        Center(
+                          child: TextButton(
+                            onPressed: notifier.fetchNotifications,
+                            child: const Text('Retry'),
+                          ),
+                        ),
 
                       const SizedBox(height: 100),
                     ],
@@ -298,55 +365,61 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
       ),
 
       // Bottom CTA Button: Mark all as read
-      bottomNavigationBar: state.selectedTab == NotificationTab.Read 
-        ? const SizedBox.shrink()
-        : SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.base),
-          child: SizedBox(
-            height: 52,
-            child: ElevatedButton(
-              onPressed: (filtered.isEmpty || state.isMarkingAllAsRead) ? null : () => notifier.markAllAsRead(),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                disabledBackgroundColor: AppColors.surfaceVariant,
-                shape: RoundedRectangleBorder(
-                  borderRadius: AppRadii.lgAll,
-                ),
-                elevation: 0,
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  if (state.isMarkingAllAsRead)
-                    const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        color: AppColors.onPrimary,
-                        strokeWidth: 2,
+      bottomNavigationBar: state.selectedTab == NotificationTab.Read
+          ? const SizedBox.shrink()
+          : SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.base),
+                child: SizedBox(
+                  height: 52,
+                  child: ElevatedButton(
+                    onPressed: (filtered.isEmpty || state.isMarkingAllAsRead)
+                        ? null
+                        : () => notifier.markAllAsRead(),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      disabledBackgroundColor: AppColors.surfaceVariant,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: AppRadii.lgAll,
                       ),
-                    )
-                  else
-                    Icon(
-                      Icons.done_all,
-                      size: AppSpacing.xl,
-                      color: filtered.isEmpty ? AppColors.white38 : AppColors.onPrimary,
+                      elevation: 0,
                     ),
-                  AppSpacing.gapHSm,
-                  Text(
-                    'Mark all as read',
-                    style: AppTextStyles.body15Strong.copyWith(
-                      color: filtered.isEmpty ? AppColors.white38 : AppColors.onPrimary,
-                      fontWeight: FontWeight.w600,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        if (state.isMarkingAllAsRead)
+                          const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              color: AppColors.onPrimary,
+                              strokeWidth: 2,
+                            ),
+                          )
+                        else
+                          Icon(
+                            Icons.done_all,
+                            size: AppSpacing.xl,
+                            color: filtered.isEmpty
+                                ? AppColors.white38
+                                : AppColors.onPrimary,
+                          ),
+                        AppSpacing.gapHSm,
+                        Text(
+                          'Mark all as read',
+                          style: AppTextStyles.body15Strong.copyWith(
+                            color: filtered.isEmpty
+                                ? AppColors.white38
+                                : AppColors.onPrimary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
+                ),
               ),
             ),
-          ),
-        ),
-      ),
     );
   }
 }

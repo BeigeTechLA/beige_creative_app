@@ -11,6 +11,8 @@ import '../../../../app/text_styles.dart';
 import '../../../../config/env.dart';
 import '../../../profile/presentation/providers/my_profile_providers.dart'
     show profileImageBustProvider;
+import '../../../notification/presentation/providers/notification_list_providers.dart'
+    show notificationCountProvider;
 
 /// Top welcome banner — drawer menu icon, welcome copy, bell, and avatar.
 /// Pure presentation. Orchestrator owns the profile + tap callback.
@@ -40,6 +42,7 @@ class HomeWelcomeHeader extends ConsumerWidget {
     final displayName = name == null || name.isEmpty ? 'User..' : name;
     final subtitleText = subtitle.trim();
     final bust = ref.watch(profileImageBustProvider);
+    final unreadCount = ref.watch(notificationCountProvider).value?.unread ?? 0;
     final resolvedUrl = profileImageUrl.startsWith('http')
         ? profileImageUrl
         : '${Env.imageUrl}$profileImageUrl';

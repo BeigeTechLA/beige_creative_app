@@ -11,20 +11,16 @@ class NotificationRepositoryImpl implements NotificationRepository {
   final NotificationRemoteSource _remoteSource;
 
   @override
-  Future<void> removeFcmToken({
-    required String sessionId,
-  }) async {
-    await _remoteSource.removeFcmToken(
-      sessionId: sessionId,
-    );
+  Future<void> removeFcmToken({required String sessionId}) async {
+    await _remoteSource.removeFcmToken(sessionId: sessionId);
   }
 
   @override
-  Future<void> saveFcmToken({required String fcmToken, required String sessionId}) async {
-    await _remoteSource.saveFcmToken(
-      fcmToken: fcmToken,
-      sessionId: sessionId,
-    );
+  Future<void> saveFcmToken({
+    required String fcmToken,
+    required String sessionId,
+  }) async {
+    await _remoteSource.saveFcmToken(fcmToken: fcmToken, sessionId: sessionId);
   }
 
   @override
@@ -49,10 +45,25 @@ class NotificationRepositoryImpl implements NotificationRepository {
   @override
   Future<NotificationCounts> getNotificationCounts() async {
     final response = await _remoteSource.getNotificationCounts();
-    if (response['data'] != null) {
-      return NotificationCounts.fromJson(response['data'] as Map<String, dynamic>);
+    final rawCounts = response['data'];
+    final counts = rawCounts is Map
+        ? NotificationCounts.fromJson(Map<String, dynamic>.from(rawCounts))
+        : const NotificationCounts();
+
+    // The live CP response contains category totals but omits unread. Get the
+    // unread total from the existing filtered list endpoint in that case.
+    if (rawCounts is Map && rawCounts.containsKey('unread')) {
+      return counts;
     }
-    return const NotificationCounts();
+    final unreadResponse = await _remoteSource.getNotifications(
+      page: 1,
+      limit: 20,
+      status: 'unread',
+    );
+    final unreadTotal = NotificationListResponseDto.fromJson(
+      unreadResponse,
+    ).totalCount;
+    return counts.copyWith(unread: unreadTotal);
   }
 
   @override

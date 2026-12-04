@@ -109,9 +109,10 @@ class _NotificationItemCardState extends State<NotificationItemCard>
       vsync: this,
       duration: const Duration(milliseconds: 100),
     );
-    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.97).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
-    );
+    _scaleAnimation = Tween<double>(
+      begin: 1.0,
+      end: 0.97,
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
   }
 
   @override
@@ -125,15 +126,22 @@ class _NotificationItemCardState extends State<NotificationItemCard>
     String senderFallback = 'Notification';
     if (widget.item.title.isNotEmpty) {
       senderFallback = widget.item.title;
-    } else if (widget.item.category != null && widget.item.category!.isNotEmpty) {
+    } else if (widget.item.category != null &&
+        widget.item.category!.isNotEmpty) {
       final t = widget.item.category!;
       senderFallback = t[0].toUpperCase() + t.substring(1);
     }
 
     final senderName = widget.item.senderName ?? senderFallback;
-    final timestampText = DateTimeUtils.formatNotificationDate(widget.item.createdAt);
-    final actionLabel = widget.isBackCard ? null : resolveNotificationActionLabel(widget.item);
-    final cardBgColor = widget.isBackCard ? AppColors.surfaceDim : AppColors.surfaceMid;
+    final timestampText = DateTimeUtils.formatNotificationDate(
+      widget.item.createdAt,
+    );
+    final actionLabel = widget.isBackCard
+        ? null
+        : resolveNotificationActionLabel(widget.item);
+    final cardBgColor = widget.isBackCard
+        ? AppColors.surfaceDim
+        : AppColors.surfaceMid;
     final avatarUrl = widget.item.avatarUrl;
 
     return Padding(
@@ -153,7 +161,9 @@ class _NotificationItemCardState extends State<NotificationItemCard>
             decoration: BoxDecoration(
               color: cardBgColor,
               borderRadius: AppRadii.lgAll,
-              border: Border.all(color: AppColors.white.withValues(alpha: 0.08)),
+              border: Border.all(
+                color: AppColors.white.withValues(alpha: 0.08),
+              ),
             ),
             padding: const EdgeInsets.all(AppSpacing.md),
             child: Column(
@@ -176,7 +186,8 @@ class _NotificationItemCardState extends State<NotificationItemCard>
                           ? CachedNetworkImage(
                               imageUrl: avatarUrl,
                               fit: BoxFit.cover,
-                              errorWidget: (context, url, error) => _buildFallbackInitial(senderName),
+                              errorWidget: (context, url, error) =>
+                                  _buildFallbackInitial(senderName),
                             )
                           : _buildFallbackInitial(senderName),
                     ),
@@ -261,7 +272,9 @@ class _NotificationItemCardState extends State<NotificationItemCard>
                         return Text(
                           msg,
                           maxLines: widget.isBackCard ? 1 : null,
-                          overflow: widget.isBackCard ? TextOverflow.ellipsis : null,
+                          overflow: widget.isBackCard
+                              ? TextOverflow.ellipsis
+                              : null,
                           style: AppTextStyles.body13.copyWith(
                             color: AppColors.white,
                             fontWeight: FontWeight.w400,
@@ -293,7 +306,9 @@ class _NotificationItemCardState extends State<NotificationItemCard>
                           ],
                         ),
                         maxLines: widget.isBackCard ? 1 : null,
-                        overflow: widget.isBackCard ? TextOverflow.ellipsis : null,
+                        overflow: widget.isBackCard
+                            ? TextOverflow.ellipsis
+                            : null,
                         style: const TextStyle(height: 1.35),
                       );
                     },

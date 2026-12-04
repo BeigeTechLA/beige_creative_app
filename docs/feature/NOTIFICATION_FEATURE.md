@@ -249,3 +249,27 @@ Covered in code, not yet confirmed on a physical device:
 - iOS badge clears on open; post-auth permission prompt fires for login and returning users; APNS still registers.
 
 See `docs/audit/PUSH_NOTIFICATION_AUDIT_2026-11-19.md` for the full test matrix.
+
+## 12. In-app notification audit fixes (2026-12-03; follow-up 2026-12-04)
+
+- Home watches `notificationCountProvider` and shows the unread dot.
+- Card navigation routes with the payload already present in the list item; it
+  does not mark the notification read or fetch notification details. Items stay
+  Unread until the user marks them read. FCM routing remains unchanged.
+- The card overflow menu was removed from the notification UI. Details and
+  Delete actions are not shown.
+- List requests send page/limit plus the selected read status, search text and
+  lowercase category (`shoots`, `messages`, `meetings`). Pagination appends pages
+  on scroll and de-duplicates IDs.
+- Search is retained when switching Read/Unread. Read results are filtered both
+  by request status and locally.
+- Yesterday is the previous local calendar date. List and section screens show
+  an error with Retry rather than presenting errors as empty results.
+- Empty-state title is “No Notifications Yet”; supporting copy is CP-neutral.
+- Focused repository/provider/screen tests cover the endpoint mapping, actions,
+  pagination, categories, retry, count badge, and date grouping.
+
+The repository contains the CP client only, not the notification REST server.
+Category query keys/values are covered in client tests and are forwarded by the
+existing remote source; live server acceptance still requires an authenticated
+API check.
