@@ -34,4 +34,16 @@ class NotificationCounts {
       meetings: json['meetings'] as int? ?? 0,
     );
   }
+
+  NotificationCounts copyWith({int? unread}) => NotificationCounts(
+    all: all,
+    unread: unread ?? this.unread,
+    mentions: mentions,
+    payments: payments,
+    projects: projects,
+    files: files,
+    shoots: shoots,
+    messages: messages,
+    meetings: meetings,
+  );
 }

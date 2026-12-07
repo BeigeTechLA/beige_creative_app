@@ -1,5 +1,26 @@
 # Migration Log — Beige Creative App (Crew)
 
+### 2026-12-04: In-app notification center follow-up
+
+- Opening a message routes from the list item's payload without fetching
+  notification details or marking the notification read. It stays Unread until
+  the user explicitly marks it read; the Read tab fetches the read list.
+- Removed the card overflow menu and its Delete/Details actions. Updated the
+  notification feature reference and widget coverage.
+- Verification: `git diff --check` passed. Flutter tests were not run.
+
+### 2026-12-03: In-app notification center audit fixes
+
+- Wired Home unread dot to the existing counts provider; fixed read/unread and
+  category/search filtering; preserved search across tabs; added page/limit
+  loading on scroll and explicit retryable API error states.
+- Card actions preserve notification routing and push handling. Yesterday uses
+  the previous local calendar day;
+  CP empty-state copy is “No Notifications Yet”.
+- Added focused repository, provider, pagination, action, count-dot and screen
+  tests. Category values are verified at the client request boundary; this CP
+  repository does not include the backend for live acceptance verification.
+
 ### 2026-12-02: Android background/terminated push taps — FLUTTER_NOTIFICATION_CLICK intent-filter
 
 - Root cause (verified on device logcat, emulator-5554, dev flavor): backend FCM payloads set `click_action=FLUTTER_NOTIFICATION_CLICK`. `AndroidManifest.xml` had no matching intent-filter, so tray taps failed with `START ... act=FLUTTER_NOTIFICATION_CLICK ... result code=-91` (START_INTENT_NOT_RESOLVED). The app never opened; Dart never saw the tap. Foreground worked because those banners are local notifications.
