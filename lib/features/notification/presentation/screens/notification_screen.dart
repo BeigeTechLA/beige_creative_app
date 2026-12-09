@@ -39,7 +39,16 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
   @override
   void initState() {
     super.initState();
+    _searchController.text = ref.read(notificationListProvider).searchQuery;
     _scrollController.addListener(_loadMoreWhenNearEnd);
+  }
+
+  void _syncSearchText(String query) {
+    if (_searchController.text == query) return;
+    _searchController.value = TextEditingValue(
+      text: query,
+      selection: TextSelection.collapsed(offset: query.length),
+    );
   }
 
   void _loadMoreWhenNearEnd() {
@@ -56,22 +65,34 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
     super.dispose();
   }
 
-  bool _isToday(DateTime dt) {
-    final now = DateTime.now();
-    return dt.year == now.year && dt.month == now.month && dt.day == now.day;
+  bool _isSameLocalDay(DateTime value, DateTime day) {
+    final localValue = value.toLocal();
+    final localDay = day.toLocal();
+    return localValue.year == localDay.year &&
+        localValue.month == localDay.month &&
+        localValue.day == localDay.day;
   }
 
-  void _navigateToSection(String title, bool isToday) {
+  void _navigateToSection(
+    String title,
+    bool isToday, {
+    bool isEarlier = false,
+  }) {
     context.pushNamed(
       Routes.notificationSectionList.name,
       extra: NotificationSectionScreenArgs(
         sectionTitle: title,
         isTodaySection: isToday,
+        isEarlierSection: isEarlier,
       ),
     );
   }
 
   Future<void> _handleNotificationAction(NotificationItem item) async {
+    final markedRead = await ref
+        .read(notificationListProvider.notifier)
+        .markAsRead(item.id);
+    if (!markedRead) return;
     final data = <String, dynamic>{
       'title': item.title,
       'message': item.message,
@@ -85,23 +106,29 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(notificationListProvider, (previous, next) {
+      _syncSearchText(next.searchQuery);
+    });
     final state = ref.watch(notificationListProvider);
     final notifier = ref.read(notificationListProvider.notifier);
     final countsAsync = ref.watch(notificationCountProvider);
     final counts = countsAsync.value ?? const NotificationCounts();
     final filtered = state.filteredNotifications;
 
-    final todayItems = filtered
-        .where((item) => _isToday(item.createdAt))
-        .toList();
     final now = DateTime.now();
-    final yesterday = DateTime(now.year, now.month, now.day - 1);
-    final yesterdayItems = filtered.where((item) {
-      final date = item.createdAt;
-      return date.year == yesterday.year &&
-          date.month == yesterday.month &&
-          date.day == yesterday.day;
-    }).toList();
+    final today = DateTime(now.year, now.month, now.day);
+    final yesterday = today.subtract(const Duration(days: 1));
+    final todayItems = filtered
+        .where((item) => _isSameLocalDay(item.createdAt, today))
+        .toList();
+    final yesterdayItems = filtered
+        .where((item) => _isSameLocalDay(item.createdAt, yesterday))
+        .toList();
+    final earlierItems = filtered
+        .where(
+          (item) => item.createdAt.toLocal().isBefore(yesterday),
+        )
+        .toList();
 
     return AppScaffold(
       body: SafeArea(
@@ -278,8 +305,7 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
                           ),
                           child: AppScreenLoader(),
                         )
-                      else if (state.errorMessage != null &&
-                          state.notifications.isEmpty)
+                      else if (state.errorMessage != null && filtered.isEmpty)
                         Padding(
                           padding: const EdgeInsets.symmetric(
                             vertical: AppSpacing.massive,
@@ -294,7 +320,7 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
                                 ),
                               ),
                               TextButton(
-                                onPressed: notifier.fetchNotifications,
+                                onPressed: notifier.retryFailedRequest,
                                 child: const Text('Retry'),
                               ),
                             ],
@@ -339,6 +365,24 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
                           ),
                           AppSpacing.verticalXxl,
                         ],
+
+                        if (earlierItems.isNotEmpty) ...[
+                          _SectionHeader(
+                            title: 'Earlier',
+                            count: earlierItems.length,
+                            onViewAll: () => _navigateToSection(
+                              'Earlier',
+                              false,
+                              isEarlier: true,
+                            ),
+                          ),
+                          AppSpacing.verticalBase,
+                          NotificationStackedCards(
+                            items: earlierItems,
+                            onActionTap: _handleNotificationAction,
+                          ),
+                          AppSpacing.verticalXxl,
+                        ],
                       ],
                       if (state.isLoadingMore)
                         const Padding(
@@ -349,7 +393,7 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
                           state.notifications.isNotEmpty)
                         Center(
                           child: TextButton(
-                            onPressed: notifier.fetchNotifications,
+                            onPressed: notifier.retryFailedRequest,
                             child: const Text('Retry'),
                           ),
                         ),

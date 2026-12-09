@@ -1,5 +1,6 @@
 import '../../domain/repositories/notification_repository.dart';
 import '../../domain/models/notification_item.dart';
+import '../../domain/models/notification_page.dart';
 import 'package:beige_creative_app/features/notification/domain/models/notification_counts.dart';
 import '../models/notification_dto.dart';
 import '../sources/notification_remote_source.dart';
@@ -24,9 +25,9 @@ class NotificationRepositoryImpl implements NotificationRepository {
   }
 
   @override
-  Future<List<NotificationItem>> getNotifications({
-    int page = 1,
-    int limit = 20,
+  Future<NotificationPage> getNotifications({
+    int? page,
+    int? limit,
     String? status,
     String? search,
     String? category,
@@ -38,8 +39,18 @@ class NotificationRepositoryImpl implements NotificationRepository {
       search: search,
       category: category,
     );
-    final dto = NotificationListResponseDto.fromJson(response);
-    return dto.data;
+    final dto = NotificationListResponseDto.fromJson(
+      response,
+      requestedPage: page ?? 1,
+    );
+    return NotificationPage(
+      items: dto.data,
+      currentPage: dto.currentPage,
+      pageSize: dto.pageSize,
+      totalCount: dto.totalCount,
+      totalPages: dto.totalPages,
+      hasMore: dto.hasMore,
+    );
   }
 
   @override
@@ -55,11 +66,7 @@ class NotificationRepositoryImpl implements NotificationRepository {
     if (rawCounts is Map && rawCounts.containsKey('unread')) {
       return counts;
     }
-    final unreadResponse = await _remoteSource.getNotifications(
-      page: 1,
-      limit: 20,
-      status: 'unread',
-    );
+    final unreadResponse = await _remoteSource.getNotifications(status: 'unread');
     final unreadTotal = NotificationListResponseDto.fromJson(
       unreadResponse,
     ).totalCount;

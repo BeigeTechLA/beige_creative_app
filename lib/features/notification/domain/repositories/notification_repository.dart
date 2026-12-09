@@ -1,5 +1,6 @@
 import 'package:beige_creative_app/features/notification/domain/models/notification_counts.dart';
 import 'package:beige_creative_app/features/notification/domain/models/notification_item.dart';
+import 'package:beige_creative_app/features/notification/domain/models/notification_page.dart';
 
 /// Abstract contract for push notification operations.
 abstract class NotificationRepository {
@@ -15,9 +16,9 @@ abstract class NotificationRepository {
   });
 
   /// Fetches the list of notifications
-  Future<List<NotificationItem>> getNotifications({
-    int page = 1,
-    int limit = 20,
+  Future<NotificationPage> getNotifications({
+    int? page,
+    int? limit,
     String? status,
     String? search,
     String? category,

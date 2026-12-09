@@ -49,17 +49,16 @@ class NotificationRemoteSource {
 
   /// Fetches the list of notifications (`GET /app-notifications`)
   Future<Map<String, dynamic>> getNotifications({
-    int page = 1,
-    int limit = 20,
+    int? page,
+    int? limit,
     String? status,
     String? search,
     String? category,
   }) async {
     try {
-      final Map<String, dynamic> queryParams = {
-        'page': page,
-        'limit': limit,
-      };
+      final Map<String, dynamic> queryParams = {};
+      if (page != null) queryParams['page'] = page;
+      if (limit != null) queryParams['limit'] = limit;
       if (status != null && status.isNotEmpty) queryParams['status'] = status;
       if (search != null && search.isNotEmpty) queryParams['search'] = search;
       if (category != null && category.isNotEmpty) queryParams['category'] = category;

@@ -23,15 +23,15 @@ class NotificationCounts {
 
   factory NotificationCounts.fromJson(Map<String, dynamic> json) {
     return NotificationCounts(
-      all: json['all'] as int? ?? 0,
-      unread: json['unread'] as int? ?? 0,
-      mentions: json['mentions'] as int? ?? 0,
-      payments: json['payments'] as int? ?? 0,
-      projects: json['projects'] as int? ?? 0,
-      files: json['files'] as int? ?? 0,
-      shoots: json['shoots'] as int? ?? 0,
-      messages: json['messages'] as int? ?? 0,
-      meetings: json['meetings'] as int? ?? 0,
+      all: _readCount(json['all']),
+      unread: _readCount(json['unread']),
+      mentions: _readCount(json['mentions']),
+      payments: _readCount(json['payments']),
+      projects: _readCount(json['projects']),
+      files: _readCount(json['files']),
+      shoots: _readCount(json['shoots']),
+      messages: _readCount(json['messages']),
+      meetings: _readCount(json['meetings']),
     );
   }
 
@@ -46,4 +46,11 @@ class NotificationCounts {
     messages: messages,
     meetings: meetings,
   );
+}
+
+int _readCount(dynamic value) {
+  if (value is int) return value;
+  if (value is num) return value.toInt();
+  if (value is String) return int.tryParse(value) ?? 0;
+  return 0;
 }

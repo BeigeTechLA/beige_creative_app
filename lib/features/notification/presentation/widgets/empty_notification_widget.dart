@@ -37,7 +37,7 @@ class EmptyNotificationWidget extends StatelessWidget {
             ),
             AppSpacing.verticalSm,
             Text(
-              'Your latest updates and activity notifications will appear here.',
+              'Your CP notifications about shoots, projects, payments, and messages will appear here.',
               textAlign: TextAlign.center,
               style: AppTextStyles.body14.copyWith(
                 color: AppColors.white60,

@@ -24,10 +24,12 @@ class NotificationSectionScreenArgs {
   const NotificationSectionScreenArgs({
     required this.sectionTitle,
     required this.isTodaySection,
+    this.isEarlierSection = false,
   });
 
   final String sectionTitle;
   final bool isTodaySection;
+  final bool isEarlierSection;
 
   static NotificationSectionScreenArgs fromExtra(Object? extra) {
     if (extra is NotificationSectionScreenArgs) {
@@ -37,6 +39,7 @@ class NotificationSectionScreenArgs {
       return NotificationSectionScreenArgs(
         sectionTitle: extra['sectionTitle']?.toString() ?? 'Today',
         isTodaySection: extra['isTodaySection'] == true,
+        isEarlierSection: extra['isEarlierSection'] == true,
       );
     }
     return const NotificationSectionScreenArgs(
@@ -64,7 +67,16 @@ class _NotificationSectionScreenState
   @override
   void initState() {
     super.initState();
+    _searchController.text = ref.read(notificationListProvider).searchQuery;
     _scrollController.addListener(_loadMoreWhenNearEnd);
+  }
+
+  void _syncSearchText(String query) {
+    if (_searchController.text == query) return;
+    _searchController.value = TextEditingValue(
+      text: query,
+      selection: TextSelection.collapsed(offset: query.length),
+    );
   }
 
   void _loadMoreWhenNearEnd() {
@@ -83,28 +95,31 @@ class _NotificationSectionScreenState
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(notificationListProvider, (previous, next) {
+      _syncSearchText(next.searchQuery);
+    });
     final state = ref.watch(notificationListProvider);
     final notifier = ref.read(notificationListProvider.notifier);
     final countsAsync = ref.watch(notificationCountProvider);
     final counts = countsAsync.value ?? const NotificationCounts();
     final filtered = state.filteredNotifications;
 
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final yesterday = today.subtract(const Duration(days: 1));
     final items = filtered.where((item) {
-      final date = item.createdAt;
+      final date = item.createdAt.toLocal();
+      final day = DateTime(date.year, date.month, date.day);
       if (widget.args.isTodaySection) {
-        final today = DateTime.now();
-        return date.year == today.year &&
-            date.month == today.month &&
-            date.day == today.day;
+        return day == today;
       }
-      final now = DateTime.now();
-      final yesterday = DateTime(now.year, now.month, now.day - 1);
-      return date.year == yesterday.year &&
-          date.month == yesterday.month &&
-          date.day == yesterday.day;
+      if (widget.args.isEarlierSection) return day.isBefore(yesterday);
+      return day == yesterday;
     }).toList();
 
     Future<void> openItem(NotificationItem item) async {
+      final markedRead = await notifier.markAsRead(item.id);
+      if (!markedRead) return;
       final data = <String, dynamic>{
         'title': item.title,
         'message': item.message,
@@ -283,8 +298,7 @@ class _NotificationSectionScreenState
                                 ),
                                 child: AppScreenLoader(),
                               )
-                            else if (state.errorMessage != null &&
-                                state.notifications.isEmpty)
+                            else if (state.errorMessage != null && items.isEmpty)
                               Center(
                                 child: Column(
                                   mainAxisSize: MainAxisSize.min,
@@ -297,7 +311,7 @@ class _NotificationSectionScreenState
                                       ),
                                     ),
                                     TextButton(
-                                      onPressed: notifier.fetchNotifications,
+                                      onPressed: notifier.retryFailedRequest,
                                       child: const Text('Retry'),
                                     ),
                                   ],
@@ -330,7 +344,7 @@ class _NotificationSectionScreenState
                                 state.notifications.isNotEmpty)
                               Center(
                                 child: TextButton(
-                                  onPressed: notifier.fetchNotifications,
+                                  onPressed: notifier.retryFailedRequest,
                                   child: const Text('Retry'),
                                 ),
                               ),
