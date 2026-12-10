@@ -4,6 +4,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../app/colors.dart';
@@ -132,6 +133,12 @@ Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   }
 }
 
+/// Injectable access to the push singleton. Reading it throws when Firebase is
+/// unavailable (for example in tests that never initialize it).
+final pushNotificationServiceProvider = Provider<PushNotificationService>(
+  (_) => PushNotificationService.instance,
+);
+
 class PushNotificationService {
   PushNotificationService._()
     : _fcm = FirebaseMessaging.instance,
@@ -237,77 +244,103 @@ class PushNotificationService {
     if (_isInitialized) return;
     _isInitialized = true;
 
-    // Set background message handler
-    if (_registerBackgroundHandler) {
-      FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
-    }
+    // Push setup must never block app launch, and one failed step must not skip
+    // the rest. Listeners go first so taps still route if a later step fails.
+    await _guard('background handler', () async {
+      // Set background message handler
+      if (_registerBackgroundHandler) {
+        FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
+      }
+    });
 
-    // Setup multi-channel local notifications for Android & iOS
-    await _setupLocalNotifications();
+    await _guard('opened listener', () async {
+      // Handle background notification taps when app is resumed
+      _openedMessages.listen((RemoteMessage message) {
+        if (kDebugMode) {
+          print('[PushNotificationService] Notification opened from background: ${message.data}');
+        }
+        final payload = NotificationPayload.fromRemoteMessage(message);
+        handleNotificationClick(payload);
+      });
+    });
+
+    await _guard('foreground listener', () async {
+      // Handle foreground notifications
+      _foregroundMessages.listen((RemoteMessage message) {
+        if (kDebugMode) {
+          print('[PushNotificationService] Foreground notification received: ${message.notification?.title}');
+        }
+        _showForegroundNotification(message);
+      });
+    });
+
+    await _guard('local notifications', () async {
+      // Setup multi-channel local notifications for Android & iOS
+      await _setupLocalNotifications();
+    });
 
     // NOTE: the OS permission prompt is intentionally NOT requested here (cold
     // start, pre-login). It is requested from `pushTokenSyncProvider` once the
     // user is authenticated, so the ask lands in a context the user understands.
     // See requestPermissions().
 
-    // Fetch initial FCM token & listen for refreshes
-    _setupTokenManagement();
+    await _guard('token management', () async {
+      // Fetch initial FCM token & listen for refreshes
+      _setupTokenManagement();
+    });
 
-    // TERMINATED STATE capture. An FCM notification-type tap is delivered via
-    // getInitialMessage(). A data-only push shows a LOCAL notification from the
-    // background isolate, whose tap launches the app WITHOUT an FCM message —
-    // getInitialMessage() returns null, so it must be recovered from the
-    // local-notification launch details (and, belt-and-suspenders, from the
-    // payload the background isolate persisted to prefs).
-    final initialMessage = await _fcm.getInitialMessage();
-    if (initialMessage != null) {
-      if (kDebugMode) {
-        print('[PushNotificationService] App launched from terminated state via notification: ${initialMessage.data}');
-      }
-      tapRouter.enqueue(NotificationPayload.fromRemoteMessage(initialMessage));
-    } else {
-      final launchDetails =
-          await _localNotifications.getNotificationAppLaunchDetails();
-      final responsePayload = launchDetails?.notificationResponse?.payload;
-      if ((launchDetails?.didNotificationLaunchApp ?? false) &&
-          responsePayload != null &&
-          responsePayload.isNotEmpty) {
-        try {
-          final Map<String, dynamic> data = jsonDecode(responsePayload);
-          tapRouter.enqueue(NotificationPayload.fromMap(data));
-          if (kDebugMode) {
-            print('[PushNotificationService] Captured terminated local notification launch.');
-          }
-        } catch (e) {
-          if (kDebugMode) {
-            print('[PushNotificationService] Failed to parse launch local notification payload: $e');
+    await _guard('launch capture', () async {
+      // TERMINATED STATE capture. An FCM notification-type tap is delivered via
+      // getInitialMessage(). A data-only push shows a LOCAL notification from the
+      // background isolate, whose tap launches the app WITHOUT an FCM message —
+      // getInitialMessage() returns null, so it must be recovered from the
+      // local-notification launch details (and, belt-and-suspenders, from the
+      // payload the background isolate persisted to prefs).
+      final initialMessage = await _fcm.getInitialMessage();
+      if (initialMessage != null) {
+        if (kDebugMode) {
+          print('[PushNotificationService] App launched from terminated state via notification: ${initialMessage.data}');
+        }
+        tapRouter.enqueue(NotificationPayload.fromRemoteMessage(initialMessage));
+      } else {
+        final launchDetails =
+            await _localNotifications.getNotificationAppLaunchDetails();
+        final responsePayload = launchDetails?.notificationResponse?.payload;
+        if ((launchDetails?.didNotificationLaunchApp ?? false) &&
+            responsePayload != null &&
+            responsePayload.isNotEmpty) {
+          try {
+            final Map<String, dynamic> data = jsonDecode(responsePayload);
+            tapRouter.enqueue(NotificationPayload.fromMap(data));
+            if (kDebugMode) {
+              print('[PushNotificationService] Captured terminated local notification launch.');
+            }
+          } catch (e) {
+            if (kDebugMode) {
+              print('[PushNotificationService] Failed to parse launch local notification payload: $e');
+            }
           }
         }
       }
-    }
+    });
 
     // Drain any tap the background isolate persisted (data-only taps whose
     // launch details the OS did not surface). Only adopts it when the launch
     // capture above did not already set a pending payload, so a tap is never
     // routed twice.
     await _drainPersistedTap();
+  }
 
-    // Handle background notification taps when app is resumed
-    _openedMessages.listen((RemoteMessage message) {
+  /// Runs one init step; reports a failure instead of propagating it.
+  Future<void> _guard(String step, Future<void> Function() action) async {
+    try {
+      await action();
+    } catch (e, st) {
+      unawaited(CrashlyticsService.recordError(e, st));
       if (kDebugMode) {
-        print('[PushNotificationService] Notification opened from background: ${message.data}');
+        debugPrint('[PushNotificationService] Init step "$step" failed: $e');
       }
-      final payload = NotificationPayload.fromRemoteMessage(message);
-      handleNotificationClick(payload);
-    });
-
-    // Handle foreground notifications
-    _foregroundMessages.listen((RemoteMessage message) {
-      if (kDebugMode) {
-        print('[PushNotificationService] Foreground notification received: ${message.notification?.title}');
-      }
-      _showForegroundNotification(message);
-    });
+    }
   }
 
   /// Best Practice Push Notification Permission Request for iOS & Android (13+).

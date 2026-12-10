@@ -40,8 +40,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     emailController.addListener(_rebuild);
     passwordController.addListener(_rebuild);
     if (kDebugMode) {
-      emailController.text = 'pranav+RPcpdev2@revurge.com';//'pranav+krunalCP@revurge.com';
-      passwordController.text = 'password1';
+      emailController.text = 'harsh99@gmail.com';//'pranav+krunalCP@revurge.com';
+      passwordController.text = '1234567';
     }
   }
 

@@ -7,7 +7,7 @@ import '../utils/app_logger.dart';
 import 'push_notification_service.dart';
 
 final pushTokenSyncProvider = Provider<void>((ref) {
-  final pushService = PushNotificationService.instance;
+  final pushService = ref.watch(pushNotificationServiceProvider);
 
   // Wire up the token refresh callback directly to our backend sync logic
   pushService.onTokenRefreshed = (String token) async {
@@ -19,10 +19,18 @@ final pushTokenSyncProvider = Provider<void>((ref) {
       final sessionId = await sessionStore.getAppSessionId();
       if (sessionId.isNotEmpty) {
         pushService.rememberSession(sessionId);
-        await ref.read(notificationRepositoryProvider).saveFcmToken(
-          fcmToken: token,
-          sessionId: sessionId,
-        );
+        final repository = ref.read(notificationRepositoryProvider);
+        try {
+          await repository.saveFcmToken(fcmToken: token, sessionId: sessionId);
+        } catch (e) {
+          AppLogger.w('pushTokenSyncProvider: token sync failed, retrying: $e');
+          await Future<void>.delayed(const Duration(seconds: 3));
+          // The session may have ended or rotated its token while waiting.
+          if (pushService.fcmToken != token) return;
+          if (pushService.lastSessionId != sessionId) return;
+          if (!ref.mounted || !ref.read(authStateProvider)) return;
+          await repository.saveFcmToken(fcmToken: token, sessionId: sessionId);
+        }
       }
     } catch (e, st) {
       AppLogger.e('pushTokenSyncProvider: Failed to sync FCM token', e, st);

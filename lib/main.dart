@@ -34,7 +34,12 @@ Future<void> startApp(Environment environment) async {
     await FirebaseService.initialize(environment);
 
     if (FirebaseService.isInitialized) {
-      await PushNotificationService.instance.initialize();
+      // Push setup must never block app launch.
+      try {
+        await PushNotificationService.instance.initialize();
+      } catch (e, st) {
+        unawaited(CrashlyticsService.recordError(e, st));
+      }
     }
 
     await PrefsService.init();
