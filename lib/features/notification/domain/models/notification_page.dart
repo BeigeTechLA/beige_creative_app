@@ -5,7 +5,7 @@ class NotificationPage {
   const NotificationPage({
     required this.items,
     required this.currentPage,
-    this.pageSize,
+    required this.pageSize,
     this.totalCount,
     this.totalPages,
     this.hasMore,
@@ -13,7 +13,9 @@ class NotificationPage {
 
   final List<NotificationItem> items;
   final int currentPage;
-  final int? pageSize;
+
+  /// Server `per_page` when reported, otherwise the requested limit.
+  final int pageSize;
   final int? totalCount;
   final int? totalPages;
   final bool? hasMore;
@@ -23,8 +25,7 @@ class NotificationPage {
     if (hasMore != null) return hasMore!;
     if (totalPages != null) return currentPage < totalPages!;
     if (totalCount != null) return loadedCount < totalCount!;
-    // Older responses may not include any pagination metadata. Continue until
-    // the server returns an empty page; the provider stops repeated pages.
-    return true;
+    // No pagination metadata: a short page means the server ran out.
+    return items.length >= pageSize;
   }
 }

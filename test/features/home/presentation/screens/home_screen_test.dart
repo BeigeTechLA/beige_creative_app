@@ -6,6 +6,8 @@ import 'package:beige_creative_app/features/home/presentation/providers/home_not
 import 'package:beige_creative_app/features/home/presentation/providers/home_state.dart';
 import 'package:beige_creative_app/features/home/presentation/screens/home_screen.dart';
 import 'package:beige_creative_app/features/profile/presentation/widgets/application_under_review_card.dart';
+import 'package:beige_creative_app/features/notification/domain/models/notification_counts.dart';
+import 'package:beige_creative_app/features/notification/presentation/providers/notification_list_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -69,6 +71,10 @@ Future<_FakeHomeNotifier> _pump(
     overrides: [
       homeNotifierProvider.overrideWith(() => fake),
       sessionStoreProvider.overrideWithValue(session),
+      // The header bell watches unread counts; keep it off the network.
+      notificationCountProvider.overrideWith(
+        (ref) async => const NotificationCounts(),
+      ),
     ],
   );
   // Drain asset-decode errors triggered by Image.asset / SvgPicture.

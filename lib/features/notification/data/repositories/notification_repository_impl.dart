@@ -26,8 +26,8 @@ class NotificationRepositoryImpl implements NotificationRepository {
 
   @override
   Future<NotificationPage> getNotifications({
-    int? page,
-    int? limit,
+    int page = 1,
+    int limit = 20,
     String? status,
     String? search,
     String? category,
@@ -41,12 +41,12 @@ class NotificationRepositoryImpl implements NotificationRepository {
     );
     final dto = NotificationListResponseDto.fromJson(
       response,
-      requestedPage: page ?? 1,
+      requestedPage: page,
     );
     return NotificationPage(
       items: dto.data,
       currentPage: dto.currentPage,
-      pageSize: dto.pageSize,
+      pageSize: dto.pageSize ?? limit,
       totalCount: dto.totalCount,
       totalPages: dto.totalPages,
       hasMore: dto.hasMore,
@@ -66,7 +66,11 @@ class NotificationRepositoryImpl implements NotificationRepository {
     if (rawCounts is Map && rawCounts.containsKey('unread')) {
       return counts;
     }
-    final unreadResponse = await _remoteSource.getNotifications(status: 'unread');
+    final unreadResponse = await _remoteSource.getNotifications(
+      page: 1,
+      limit: 20,
+      status: 'unread',
+    );
     final unreadTotal = NotificationListResponseDto.fromJson(
       unreadResponse,
     ).totalCount;

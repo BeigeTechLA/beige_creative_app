@@ -19,6 +19,7 @@ import '../../../notification/presentation/providers/notification_list_providers
 class HomeWelcomeHeader extends ConsumerWidget {
   static const double _actionSize = 44;
   static const double _actionIconSize = 24;
+  static const double _unreadDotSize = 10;
   static const double _avatarRadius = 22;
 
   final String? firstName;
@@ -121,23 +122,49 @@ class HomeWelcomeHeader extends ConsumerWidget {
               AppSpacing.gapHMd,
               Semantics(
                 button: true,
-                label: 'Notifications',
+                label: unreadCount > 0
+                    ? 'Notifications, $unreadCount unread'
+                    : 'Notifications',
                 child: InkResponse(
                   onTap: onNotificationTap,
                   radius: _actionSize / 2,
                   customBorder: const CircleBorder(),
                   child: SizedBox.square(
                     dimension: _actionSize,
-                    child: Center(
-                      child: SvgPicture.asset(
-                        AppAssets.notificationBell,
-                        width: _actionIconSize,
-                        height: _actionIconSize,
-                        colorFilter: const ColorFilter.mode(
-                          AppColors.white,
-                          BlendMode.srcIn,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        SvgPicture.asset(
+                          AppAssets.notificationBell,
+                          width: _actionIconSize,
+                          height: _actionIconSize,
+                          colorFilter: const ColorFilter.mode(
+                            AppColors.white,
+                            BlendMode.srcIn,
+                          ),
                         ),
-                      ),
+                        if (unreadCount > 0)
+                          Positioned(
+                            // Sits on the bell's top-right shoulder.
+                            top: (_actionSize - _actionIconSize) / 2,
+                            right: (_actionSize - _actionIconSize) / 2,
+                            child: Container(
+                              key: const ValueKey('home-unread-dot'),
+                              width: _unreadDotSize,
+                              height: _unreadDotSize,
+                              decoration: BoxDecoration(
+                                color: AppColors.primary,
+                                shape: BoxShape.circle,
+                                // Ring in the banner colour separates the dot
+                                // from the bell outline.
+                                border: Border.all(
+                                  color: AppColors.surfaceMid,
+                                  width: 1.5,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                 ),

@@ -11,7 +11,7 @@ import '../../domain/models/notification_item.dart';
 import '../../domain/repositories/notification_repository.dart';
 
 /// Available tabs for filtering notifications.
-enum NotificationTab { unread, Read, all }
+enum NotificationTab { unread, Read }
 
 final notificationRemoteSourceProvider = Provider<NotificationRemoteSource>(
   (ref) => NotificationRemoteSource(ref.read(dioClientProvider)),
@@ -35,9 +35,8 @@ class NotificationListState {
     this.isLoadingMore = false,
     this.hasMore = true,
     this.currentPage = 0,
-    this.pageSize,
+    this.pageSize = NotificationListState.defaultPageSize,
     this.isLoadMoreError = false,
-    this.failedReadId,
     this.isMarkingAllAsRead = false,
     this.notifications = const [],
     this.selectedTab = NotificationTab.unread,
@@ -46,13 +45,19 @@ class NotificationListState {
     this.errorMessage,
   });
 
+  /// Requested page size. The server's `per_page` replaces it once reported.
+  static const int defaultPageSize = 20;
+
+  /// Filter-sheet option that switches to the Unread tab instead of filtering
+  /// by category.
+  static const String unreadFilter = 'Unread';
+
   final bool isLoading;
   final bool isLoadingMore;
   final bool hasMore;
   final int currentPage;
-  final int? pageSize;
+  final int pageSize;
   final bool isLoadMoreError;
-  final String? failedReadId;
   final bool isMarkingAllAsRead;
   final List<NotificationItem> notifications;
   final NotificationTab selectedTab;
@@ -66,7 +71,6 @@ class NotificationListState {
     return notifications.where((item) {
       if (selectedTab == NotificationTab.unread && item.isRead) return false;
       if (selectedTab == NotificationTab.Read && !item.isRead) return false;
-      if (selectedCategory == 'Unread' && item.isRead) return false;
       if (query.isNotEmpty &&
           !'${item.title} ${item.message} ${item.senderName ?? ''}'
               .toLowerCase()
@@ -74,7 +78,6 @@ class NotificationListState {
         return false;
       }
       if (selectedCategory != 'All' &&
-          selectedCategory != 'Unread' &&
           (item.category ?? '').toLowerCase() !=
               selectedCategory.toLowerCase()) {
         return false;
@@ -92,7 +95,6 @@ class NotificationListState {
     int? currentPage,
     int? pageSize,
     bool? isLoadMoreError,
-    String? failedReadId,
     bool? isMarkingAllAsRead,
     List<NotificationItem>? notifications,
     NotificationTab? selectedTab,
@@ -100,17 +102,14 @@ class NotificationListState {
     String? selectedCategory,
     String? errorMessage,
     bool clearError = false,
-    bool clearPageSize = false,
-    bool clearFailedReadId = false,
   }) {
     return NotificationListState(
       isLoading: isLoading ?? this.isLoading,
       isLoadingMore: isLoadingMore ?? this.isLoadingMore,
       hasMore: hasMore ?? this.hasMore,
       currentPage: currentPage ?? this.currentPage,
-      pageSize: clearPageSize ? null : pageSize ?? this.pageSize,
+      pageSize: pageSize ?? this.pageSize,
       isLoadMoreError: isLoadMoreError ?? this.isLoadMoreError,
-      failedReadId: clearFailedReadId ? null : failedReadId ?? this.failedReadId,
       isMarkingAllAsRead: isMarkingAllAsRead ?? this.isMarkingAllAsRead,
       notifications: notifications ?? this.notifications,
       selectedTab: selectedTab ?? this.selectedTab,
@@ -133,6 +132,19 @@ class NotificationListNotifier extends Notifier<NotificationListState> {
     return const NotificationListState(isLoading: true);
   }
 
+  /// State reset shared by every action that reloads page 1.
+  NotificationListState _resetPaging(NotificationListState from) =>
+      from.copyWith(
+        notifications: const [],
+        isLoading: true,
+        isLoadingMore: false,
+        hasMore: true,
+        currentPage: 0,
+        pageSize: NotificationListState.defaultPageSize,
+        isLoadMoreError: false,
+        clearError: true,
+      );
+
   Future<void> fetchNotifications() async {
     final generation = ++_requestGeneration;
     state = state.copyWith(
@@ -140,16 +152,16 @@ class NotificationListNotifier extends Notifier<NotificationListState> {
       isLoadingMore: false,
       hasMore: true,
       currentPage: 0,
-      pageSize: null,
-      clearPageSize: true,
+      pageSize: NotificationListState.defaultPageSize,
       isLoadMoreError: false,
-      clearFailedReadId: true,
       clearError: true,
     );
     try {
       final repo = ref.read(notificationRepositoryProvider);
       final query = _query;
       final page = await repo.getNotifications(
+        page: 1,
+        limit: NotificationListState.defaultPageSize,
         status: query.status,
         search: query.search,
         category: query.category,
@@ -177,14 +189,9 @@ class NotificationListNotifier extends Notifier<NotificationListState> {
   }
 
   ({String status, String? search, String? category}) get _query => (
-    status: state.selectedTab == NotificationTab.all
-        ? 'all'
-        : state.selectedTab == NotificationTab.unread
-        ? 'unread'
-        : 'read',
+    status: state.selectedTab == NotificationTab.unread ? 'unread' : 'read',
     search: state.searchQuery.trim().isEmpty ? null : state.searchQuery.trim(),
-    category: state.selectedCategory == 'All' ||
-            state.selectedCategory == 'Unread'
+    category: state.selectedCategory == 'All'
         ? null
         : state.selectedCategory.toLowerCase(),
   );
@@ -211,17 +218,19 @@ class NotificationListNotifier extends Notifier<NotificationListState> {
           );
       if (generation != _requestGeneration || !ref.mounted) return;
       final ids = state.notifications.map((item) => item.id).toSet();
-      final additions = results.items.where(
-        (item) => item.id.isNotEmpty && ids.add(item.id),
-      );
+      final additions = results.items
+          .where((item) => ids.add(item.id))
+          .toList();
       final combined = [...state.notifications, ...additions];
       state = state.copyWith(
         isLoadingMore: false,
         isLoadMoreError: false,
         notifications: combined,
         currentPage: results.currentPage,
-        pageSize: results.pageSize ?? state.pageSize,
-        hasMore: additions.isNotEmpty &&
+        pageSize: results.pageSize,
+        // A page with nothing new means the server is repeating itself.
+        hasMore:
+            additions.isNotEmpty &&
             results.canLoadMore(loadedCount: combined.length),
       );
     } catch (e) {
@@ -239,26 +248,15 @@ class NotificationListNotifier extends Notifier<NotificationListState> {
 
   void selectTab(NotificationTab tab) {
     _searchDebouncer?.cancel();
-    state = state.copyWith(
-      selectedTab: tab,
-      notifications: [],
-      currentPage: 0,
-      hasMore: true,
-      isLoadMoreError: false,
-      clearFailedReadId: true,
-      clearError: true,
-    );
+    state = _resetPaging(state).copyWith(selectedTab: tab);
     fetchNotifications();
   }
 
+  /// Retries the last failed list request: the next page after a load-more
+  /// failure, otherwise page 1.
   Future<void> retryFailedRequest() async {
     if (state.isLoadMoreError) {
       await loadMore();
-      return;
-    }
-    final failedReadId = state.failedReadId;
-    if (failedReadId != null) {
-      await markAsRead(failedReadId);
       return;
     }
     await fetchNotifications();
@@ -267,19 +265,7 @@ class NotificationListNotifier extends Notifier<NotificationListState> {
   void setSearchQuery(String query) {
     if (state.searchQuery == query) return;
     _requestGeneration++;
-    state = state.copyWith(
-      searchQuery: query,
-      isLoading: true,
-      isLoadingMore: false,
-      notifications: [],
-      hasMore: false,
-      currentPage: 0,
-      pageSize: null,
-      clearPageSize: true,
-      isLoadMoreError: false,
-      clearFailedReadId: true,
-      clearError: true,
-    );
+    state = _resetPaging(state).copyWith(searchQuery: query, hasMore: false);
 
     _searchDebouncer?.cancel();
     _searchDebouncer = Timer(const Duration(milliseconds: 500), () {
@@ -287,31 +273,24 @@ class NotificationListNotifier extends Notifier<NotificationListState> {
     });
   }
 
+  /// Applies a filter-sheet option. [NotificationListState.unreadFilter]
+  /// switches to the Unread tab (server `status=unread`) and clears the
+  /// category so the tab, list and "Mark all as read" CTA stay consistent.
   void applyCategoryFilter(String category) {
     _searchDebouncer?.cancel();
-    state = state.copyWith(
-      selectedCategory: category,
-      notifications: [],
-      isLoading: true,
-      isLoadingMore: false,
-      hasMore: true,
-      currentPage: 0,
-      pageSize: null,
-      clearPageSize: true,
-      isLoadMoreError: false,
-      clearFailedReadId: true,
-      clearError: true,
+    final isUnread = category == NotificationListState.unreadFilter;
+    state = _resetPaging(state).copyWith(
+      selectedCategory: isUnread ? 'All' : category,
+      selectedTab: isUnread ? NotificationTab.unread : null,
     );
     fetchNotifications();
   }
 
-  Future<bool> markAsRead(String id) async {
+  Future<void> markAsRead(String id) async {
     try {
-      final item = state.notifications.where((item) => item.id == id);
-      if (item.isEmpty || item.first.isRead) return true;
       final repo = ref.read(notificationRepositoryProvider);
       await repo.markAsRead(id);
-      if (!ref.mounted) return false;
+      if (!ref.mounted) return;
 
       final updated = state.notifications.map((item) {
         if (item.id == id) {
@@ -320,24 +299,16 @@ class NotificationListNotifier extends Notifier<NotificationListState> {
         return item;
       }).toList();
 
-      state = state.copyWith(
-        notifications: updated,
-        isLoadMoreError: false,
-        clearFailedReadId: true,
-        clearError: true,
-      );
+      state = state.copyWith(notifications: updated);
       ref.invalidate(notificationCountProvider);
-      return true;
     } catch (e) {
+      if (!ref.mounted) return;
       state = state.copyWith(
-        isLoadMoreError: false,
-        failedReadId: id,
         errorMessage: parseErrorMessage(
           e,
           fallback: 'Unable to mark this notification as read.',
         ),
       );
-      return false;
     }
   }
 

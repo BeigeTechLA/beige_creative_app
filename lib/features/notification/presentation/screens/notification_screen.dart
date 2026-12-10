@@ -65,13 +65,11 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
     super.dispose();
   }
 
-  bool _isSameLocalDay(DateTime value, DateTime day) {
-    final localValue = value.toLocal();
-    final localDay = day.toLocal();
-    return localValue.year == localDay.year &&
-        localValue.month == localDay.month &&
-        localValue.day == localDay.day;
-  }
+  /// `createdAt` is already local (DTO converts); `day` is a local midnight.
+  bool _isSameLocalDay(DateTime value, DateTime day) =>
+      value.year == day.year &&
+      value.month == day.month &&
+      value.day == day.day;
 
   void _navigateToSection(
     String title,
@@ -88,11 +86,9 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
     );
   }
 
+  /// Opens the notification's target. Does not mark it read: items stay
+  /// Unread until the user marks them read (rule from 2026-12-04).
   Future<void> _handleNotificationAction(NotificationItem item) async {
-    final markedRead = await ref
-        .read(notificationListProvider.notifier)
-        .markAsRead(item.id);
-    if (!markedRead) return;
     final data = <String, dynamic>{
       'title': item.title,
       'message': item.message,
@@ -101,7 +97,7 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
       if (item.payload != null) ...item.payload!,
     };
     final payload = NotificationPayload.fromMap(data);
-    PushNotificationService.instance.handleNotificationClick(payload);
+    ref.read(pushNotificationServiceProvider).handleNotificationClick(payload);
   }
 
   @override
@@ -125,9 +121,7 @@ class _NotificationScreenState extends ConsumerState<NotificationScreen> {
         .where((item) => _isSameLocalDay(item.createdAt, yesterday))
         .toList();
     final earlierItems = filtered
-        .where(
-          (item) => item.createdAt.toLocal().isBefore(yesterday),
-        )
+        .where((item) => item.createdAt.isBefore(yesterday))
         .toList();
 
     return AppScaffold(

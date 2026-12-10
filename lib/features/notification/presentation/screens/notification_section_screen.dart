@@ -108,7 +108,7 @@ class _NotificationSectionScreenState
     final today = DateTime(now.year, now.month, now.day);
     final yesterday = today.subtract(const Duration(days: 1));
     final items = filtered.where((item) {
-      final date = item.createdAt.toLocal();
+      final date = item.createdAt;
       final day = DateTime(date.year, date.month, date.day);
       if (widget.args.isTodaySection) {
         return day == today;
@@ -117,9 +117,9 @@ class _NotificationSectionScreenState
       return day == yesterday;
     }).toList();
 
+    // Opens the target without marking read (items stay Unread until the
+    // user marks them read).
     Future<void> openItem(NotificationItem item) async {
-      final markedRead = await notifier.markAsRead(item.id);
-      if (!markedRead) return;
       final data = <String, dynamic>{
         'title': item.title,
         'message': item.message,
@@ -127,9 +127,9 @@ class _NotificationSectionScreenState
         if (item.category != null) 'category': item.category,
         if (item.payload != null) ...item.payload!,
       };
-      PushNotificationService.instance.handleNotificationClick(
-        NotificationPayload.fromMap(data),
-      );
+      ref
+          .read(pushNotificationServiceProvider)
+          .handleNotificationClick(NotificationPayload.fromMap(data));
     }
 
     return AppScaffold(
@@ -298,7 +298,8 @@ class _NotificationSectionScreenState
                                 ),
                                 child: AppScreenLoader(),
                               )
-                            else if (state.errorMessage != null && items.isEmpty)
+                            else if (state.errorMessage != null &&
+                                items.isEmpty)
                               Center(
                                 child: Column(
                                   mainAxisSize: MainAxisSize.min,

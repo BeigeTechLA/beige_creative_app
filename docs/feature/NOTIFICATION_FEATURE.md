@@ -250,17 +250,26 @@ Covered in code, not yet confirmed on a physical device:
 
 See `docs/audit/PUSH_NOTIFICATION_AUDIT_2026-11-19.md` for the full test matrix.
 
-## 12. In-app notification audit fixes (2026-12-03; follow-up 2026-12-04)
+## 12. In-app notification audit fixes (2026-12-03; follow-ups 2026-12-04, 2026-12-10)
 
-- Home watches `notificationCountProvider` and shows the unread dot.
+- Home watches `notificationCountProvider` and shows the unread dot
+  (`home-unread-dot`) on the bell when unread > 0 (rendered since 2026-12-10).
 - Card navigation routes with the payload already present in the list item; it
   does not mark the notification read or fetch notification details. Items stay
-  Unread until the user marks them read. FCM routing remains unchanged.
+  Unread until the user marks them read. FCM routing remains unchanged. Taps go
+  through `pushNotificationServiceProvider`.
 - The card overflow menu was removed from the notification UI. Details and
   Delete actions are not shown.
-- List requests send page/limit plus the selected read status, search text and
-  lowercase category (`shoots`, `messages`, `meetings`). Pagination appends pages
-  on scroll and de-duplicates IDs.
+- List requests always send `page`/`limit` (default 1/20) plus read status,
+  search text and lowercase category (`mentions`, `payments`, `projects`,
+  `files`, `shoots`, `messages`, `meetings`). Server pagination metadata
+  (`pagination`, `meta`, `meta.pagination`; total, current/last page, per page,
+  `has_more`, `next_page_url`) overrides the defaults. Without metadata, a page
+  shorter than `limit` ends paging. A page with no new IDs stops load-more.
+  Items with an empty `id` are dropped.
+- The filter sheet's "Unread" option switches to the Unread tab and resets the
+  category to All.
+- Today / Yesterday / Earlier sections; Earlier holds items before yesterday.
 - Search is retained when switching Read/Unread. Read results are filtered both
   by request status and locally.
 - Yesterday is the previous local calendar date. List and section screens show

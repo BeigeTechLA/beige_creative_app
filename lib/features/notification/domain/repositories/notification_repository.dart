@@ -15,10 +15,11 @@ abstract class NotificationRepository {
     required String sessionId,
   });
 
-  /// Fetches the list of notifications
+  /// Fetches one page of notifications. Always sends `page` and `limit`;
+  /// server pagination metadata in the response overrides them when present.
   Future<NotificationPage> getNotifications({
-    int? page,
-    int? limit,
+    int page = 1,
+    int limit = 20,
     String? status,
     String? search,
     String? category,

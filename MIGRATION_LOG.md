@@ -1,5 +1,34 @@
 # Migration Log — Beige Creative App (Crew)
 
+### 2026-12-10: Notification review fixes for `d27f6d0`
+
+Plan and decisions: `docs/NOTIFICATION_REVIEW_FIX_PLAN.md`.
+
+- Card tap again only routes; it never marks the item read (12-04 rule kept;
+  `d27f6d0` had reversed it and blocked navigation when mark-read failed). Both
+  screens route through `pushNotificationServiceProvider` so taps are testable.
+- List requests always send `page`/`limit` (default 1/20). Server `per_page`
+  replaces the size once reported; with no metadata a short page ends paging; a
+  repeated page stops load-more. Items with an empty id stay dropped (decision).
+- Filter sheet keeps all seven categories (backend confirmed). "Unread" now
+  switches to the Unread tab with category All (server `status=unread`).
+  Removed unused `NotificationTab.all`, `failedReadId` and the mark-read retry;
+  a later mutation error no longer hides a pending load-more retry.
+- Empty-state copy no longer says "CP". Dropped redundant `.toLocal()` calls.
+- Tests: notification suite repaired (did not compile) and extended with
+  pagination parsing, paging/retry, Unread filter, seven categories, tap-not-read,
+  Earlier section and search restore. 25/25 pass.
+- Home bell unread dot now renders (`home-unread-dot`, 10 px `AppColors.primary`
+  with a `surfaceMid` ring) when the unread count is above 0. Its semantics label
+  includes the count. `3e70792` computed the count but never used it.
+  `home_screen_test` now overrides `notificationCountProvider`. Its 3 failures
+  were a pending Dio timer from the real counts request.
+- Verification: `flutter analyze` has 0 errors and 3 pre-existing
+  `override_on_non_overriding_member` warnings in tests. Full `flutter test` has
+  881 passing tests and 3 failures, all of which also fail on clean `HEAD`:
+  `route_page_coverage_test`, `login_screen_test` (debug prefill) and
+  `widget_test` (Firebase not initialized).
+
 ### 2026-12-04: In-app notification center follow-up
 
 - Opening a message routes from the list item's payload without fetching
