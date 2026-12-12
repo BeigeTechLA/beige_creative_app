@@ -10,7 +10,7 @@ Rollout order at the bottom.
 
 ## 1. Design Tokens
 
-### 1.1 `lib/app/colors.dart` — add meeting status + RSVP palette
+### 1.1 `../../../lib/app/colors.dart` — add meeting status + RSVP palette
 
 Card status pill, details status pill, and RSVP buttons currently rely on raw hex literals. Introduce tokens (values from beigeApp):
 
@@ -32,7 +32,7 @@ Card status pill, details status pill, and RSVP buttons currently rely on raw he
 
 Then swap hex literals in `meeting_card.dart` (`_statusBg`, `_statusFg`, Accept / Reject palette) and `meeting_details_sheet.dart` (`_StatusPill._bg` / `_fg`, response line color) to tokens.
 
-### 1.2 `lib/app/assets.dart` + `assets/svg/meeting/` — add brand SVGs
+### 1.2 `../../../lib/app/assets.dart` + `assets/svg/meeting/` — add brand SVGs
 
 Add the four meeting SVG assets from beigeApp and register them:
 
@@ -41,7 +41,7 @@ Add the four meeting SVG assets from beigeApp and register them:
 - `ic_related_shoot.svg` → `AppAssets.icRelatedShoot`
 - `ic_google_meet.svg` → `AppAssets.icGoogleMeet`
 
-Register the folder in `pubspec.yaml` assets manifest.
+Register the folder in `../../../pubspec.yaml` assets manifest.
 
 Replace Material glyphs at these call sites:
 
@@ -275,8 +275,8 @@ String roleLabel(String? raw) {
 
 ## 6. Utilities to Add
 
-- `lib/core/utils/date_time_utils.dart` — `static String formatMeetingDate(DateTime dt)` (unifies formatting across card + details; picks up the pattern used across beige)
-- `lib/shared/util/role_label.dart` — `roleLabel(String? raw)` (see §5.3)
+- `../../../lib/core/utils/date_time_utils.dart` — `static String formatMeetingDate(DateTime dt)` (unifies formatting across card + details; picks up the pattern used across beige)
+- `../../../lib/shared/util/role_label.dart` — `roleLabel(String? raw)` (see §5.3)
 
 ---
 
@@ -322,7 +322,7 @@ Details-sheet owner affordances: Edit icon, Cancel button, cancel confirmation d
 
 ## 8. Rollout Order
 
-1. **Tokens** — colors, assets, register SVGs in `pubspec.yaml`, text-style audit
+1. **Tokens** — colors, assets, register SVGs in `../../../pubspec.yaml`, text-style audit
 2. **Domain** — extend `MeetingStatus`, add `MeetingsTab`, add `MeetingType`, extend `MeetingResponse` + `rsvpFromServer`, extend `Meeting` (`meetingType`, `meetingTypeRaw`, `createdById`), extend `MeetingParticipant.role`
 3. **Data** — `meeting_dto` (createdById, meetingType, rsvpFromServer), `meeting_user_dto` (role), `meeting_enum_mapper` (expanded fromServer / toServer)
 4. **Repo + remote** — server-driven tab filter (`meeting_time_status`), drop client-side tab branch
